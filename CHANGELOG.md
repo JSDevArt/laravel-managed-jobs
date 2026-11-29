@@ -19,16 +19,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or `RUNNING` returns that record unchanged instead of creating a new one that
   would never run. Once the record reaches a final status, the next dispatch
   creates a new record and queues it; a unique lock left behind by the previous
-  run no longer blocks it.
+  run no longer blocks it. Concurrent dispatches of the same unique job are
+  serialized with a short cache lock, so they all return the same record and
+  queue a single job.
+- `JobRunner::dispatch()` throws `InvalidArgumentException` for an owner model
+  that has not been saved, instead of storing a record with an owner type and no
+  owner id.
 - New migration making `managed_jobs.owner_type` and `owner_id` nullable and
-  adding a nullable `unique_key` column with an index on (`type`, `unique_key`).
+  adding a nullable `unique_key` column (a hash of the unique id) with an index
+  on (`type`, `unique_key`).
   Rolling it back fails with an explicit error, and changes nothing, while
   ownerless records exist.
 
 ### Upgrading
 
-Run `php artisan migrate`. No code changes are required; jobs that do not
-implement `ShouldBeUnique` behave as in 3.0.0.
+Run `php artisan migrate` before (or together with) deploying 3.1.0: dispatching
+a `ShouldBeUnique` job needs the new `unique_key` column. No code changes are
+required; jobs that do not implement `ShouldBeUnique` behave as in 3.0.0.
+
+Unique jobs queued by 3.0.0 have no `unique_key`, so 3.1.0 does not see them as
+pending or running. Let the queue drain those jobs before deploying, or a new
+dispatch of the same job may run alongside one of them.
 
 ## [3.0.0] - Unreleased
 

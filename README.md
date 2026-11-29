@@ -255,6 +255,18 @@ your `uniqueFor` / `uniqueVia` settings, but:
 To unblock a record stuck in `RUNNING` (a worker that died), set it to `STOPPED`
 — see the stop endpoint in [HTTP endpoints](#http-endpoints).
 
+Concurrent dispatches of the same unique job (a double click, a retried webhook,
+a scheduler on several servers) are serialized with a short cache lock on the
+same store as Laravel's unique lock, so they all get the same record and only one
+job is queued. That lock is held until the record is committed and the job is
+queued: when you dispatch inside your own database transaction, other dispatches
+of the same job wait until it commits (at most 10 seconds, after which the lock
+expires). As with any `ShouldBeUnique` job, the cache store must support atomic
+locks and be shared by every server.
+
+The `unique_key` column stores a fixed-length hash of the unique id, so unique
+ids of any length are supported.
+
 ---
 
 ## HTTP endpoints
@@ -590,7 +602,7 @@ JobRunner::dispatch(
 | `state` | JSON | Checkpoint for fault-tolerant retries |
 | `progress_percentage` | TINYINT | 0–100 |
 | `progress_message` | VARCHAR | Current step description |
-| `unique_key` | VARCHAR | Unique id of a `ShouldBeUnique` job (nullable) |
+| `unique_key` | VARCHAR | Hash of the unique id of a `ShouldBeUnique` job (nullable) |
 | `owner_type` | VARCHAR | Owner model class / morph alias (nullable: ownerless job) |
 | `owner_id` | VARCHAR | Owner key, int or ULID/UUID (nullable: ownerless job) |
 | `triggered_by_type` | VARCHAR | Actor model class / morph alias (nullable) |
