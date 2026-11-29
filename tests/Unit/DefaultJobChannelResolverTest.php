@@ -1,14 +1,14 @@
 <?php
 
-namespace YourVendor\ManagedJobs\Tests\Unit;
+namespace JSDevArt\LaravelManagedJobs\Tests\Unit;
 
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\PresenceChannel;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Database\Eloquent\Relations\Relation;
-use YourVendor\ManagedJobs\Models\ManagedJob;
-use YourVendor\ManagedJobs\Support\BroadcastChannelResolver;
-use YourVendor\ManagedJobs\Tests\TestCase;
+use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
+use JSDevArt\LaravelManagedJobs\Support\BroadcastChannelResolver;
+use JSDevArt\LaravelManagedJobs\Tests\TestCase;
 
 class DefaultJobChannelResolverTest extends TestCase
 {
@@ -69,7 +69,7 @@ class DefaultJobChannelResolverTest extends TestCase
 
     public function test_registered_morph_alias_is_used_verbatim(): void
     {
-        Relation::morphMap(['svc' => \YourVendor\ManagedJobs\Models\ManagedJob::class], false);
+        Relation::morphMap(['svc' => \JSDevArt\LaravelManagedJobs\Models\ManagedJob::class], false);
 
         $this->assertSame(['jobs.svc.7'], $this->channelNames($this->job('svc', 7)));
     }

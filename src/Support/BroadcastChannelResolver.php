@@ -1,9 +1,9 @@
 <?php
 
-namespace YourVendor\ManagedJobs\Support;
+namespace JSDevArt\LaravelManagedJobs\Support;
 
-use YourVendor\ManagedJobs\Contracts\JobChannelResolver;
-use YourVendor\ManagedJobs\Models\ManagedJob;
+use JSDevArt\LaravelManagedJobs\Contracts\JobChannelResolver;
+use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
 
 /**
  * Thin static entry point the lifecycle events call from broadcastOn().

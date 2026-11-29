@@ -1,6 +1,6 @@
 <?php
 
-namespace YourVendor\ManagedJobs\Models;
+namespace JSDevArt\LaravelManagedJobs\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;

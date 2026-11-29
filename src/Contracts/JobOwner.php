@@ -1,6 +1,6 @@
 <?php
 
-namespace YourVendor\ManagedJobs\Contracts;
+namespace JSDevArt\LaravelManagedJobs\Contracts;
 
 /**
  * Optional marker interface for a model that can own a managed job.

@@ -1,12 +1,12 @@
 <?php
 
-namespace YourVendor\ManagedJobs;
+namespace JSDevArt\LaravelManagedJobs;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider;
-use YourVendor\ManagedJobs\Console\Commands\ExpireJobFilesCommand;
-use YourVendor\ManagedJobs\Contracts\JobChannelResolver;
-use YourVendor\ManagedJobs\Support\DefaultJobChannelResolver;
+use JSDevArt\LaravelManagedJobs\Console\Commands\ExpireJobFilesCommand;
+use JSDevArt\LaravelManagedJobs\Contracts\JobChannelResolver;
+use JSDevArt\LaravelManagedJobs\Support\DefaultJobChannelResolver;
 
 class ManagedJobsServiceProvider extends ServiceProvider
 {

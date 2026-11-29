@@ -1,6 +1,6 @@
 <?php
 
-namespace YourVendor\ManagedJobs\Enums;
+namespace JSDevArt\LaravelManagedJobs\Enums;
 
 enum JobStatusEnum: string
 {

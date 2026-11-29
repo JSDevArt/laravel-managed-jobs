@@ -20,12 +20,12 @@
     },
     "autoload": {
         "psr-4": {
-            "YourVendor\\ManagedJobs\\": "src/"
+            "JSDevArt\\LaravelManagedJobs\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "YourVendor\\ManagedJobs\\Tests\\": "tests/"
+            "JSDevArt\\LaravelManagedJobs\\Tests\\": "tests/"
         }
     },
     "scripts": {
@@ -34,7 +34,7 @@
     "extra": {
         "laravel": {
             "providers": [
-                "YourVendor\\ManagedJobs\\ManagedJobsServiceProvider"
+                "JSDevArt\\LaravelManagedJobs\\ManagedJobsServiceProvider"
             ]
         }
     },

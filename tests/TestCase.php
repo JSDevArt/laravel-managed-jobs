@@ -1,9 +1,9 @@
 <?php
 
-namespace YourVendor\ManagedJobs\Tests;
+namespace JSDevArt\LaravelManagedJobs\Tests;
 
 use Orchestra\Testbench\TestCase as Orchestra;
-use YourVendor\ManagedJobs\ManagedJobsServiceProvider;
+use JSDevArt\LaravelManagedJobs\ManagedJobsServiceProvider;
 
 abstract class TestCase extends Orchestra
 {

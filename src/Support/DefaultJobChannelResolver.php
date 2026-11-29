@@ -1,14 +1,14 @@
 <?php
 
-namespace YourVendor\ManagedJobs\Support;
+namespace JSDevArt\LaravelManagedJobs\Support;
 
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\PresenceChannel;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Str;
-use YourVendor\ManagedJobs\Contracts\JobChannelResolver;
-use YourVendor\ManagedJobs\Models\ManagedJob;
+use JSDevArt\LaravelManagedJobs\Contracts\JobChannelResolver;
+use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
 
 /**
  * Default channel policy: broadcast a job's events on a single channel scoped
