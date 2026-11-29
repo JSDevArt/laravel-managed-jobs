@@ -5,6 +5,45 @@ All notable changes to `laravel-managed-jobs` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.0] - Unreleased
+
+### Changed
+
+- **`ShouldBeUniqueUntilProcessing` behaves as in Laravel.** A job implementing
+  it is unique only while it waits on the queue: a `PENDING` record of the same
+  class and unique id still blocks a new dispatch (and is returned), but a
+  `RUNNING` one no longer does, so the dispatch creates and queues a new record
+  while the running one carries on. A job can now queue its own next run from
+  `handle()`. Jobs implementing only `ShouldBeUnique` still get the `PENDING`
+  or `RUNNING` record back, as before.
+- **Live unique records expire after `uniqueFor`.** When the job defines
+  `uniqueFor` (property or method), a `PENDING` or `RUNNING` record created more
+  than `uniqueFor` seconds before a new dispatch no longer blocks it: a new
+  record is created and queued and the old one is left unchanged. Without
+  `uniqueFor` (or with `0`) a live record never expires, as before. A
+  soft-deleted record that is still `PENDING` or `RUNNING` keeps blocking, and
+  expires the same way.
+
+### Fixed
+
+- **A job the queue could not receive no longer leaves a `PENDING` record
+  behind.** When the queue connection throws while the job is being queued
+  (after its record was stored), the record becomes `FAILED` with the reason
+  `The job could not be queued: <error>` and `finished_at`, and
+  `JobRunner::dispatch()` rethrows the exception. For unique jobs the unique id
+  is free again, so the next dispatch creates and queues a new record. No
+  `JobFailed` event is fired for it. Only a record that is still `PENDING` is
+  marked: a job that already ran and failed on the `sync` connection keeps its
+  own reason. If storing the `FAILED` status fails too,
+  the queue's exception is still rethrown and the record stays `PENDING`.
+
+### Upgrading
+
+No migration and no code changes are required. Review your
+`ShouldBeUniqueUntilProcessing` jobs: a dispatch while one of them is running now
+queues a new run instead of returning the running record. If a unique job
+defines `uniqueFor`, a record older than that no longer blocks new dispatches.
+
 ## [3.3.0] - Unreleased
 
 ### Added
