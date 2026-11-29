@@ -360,7 +360,11 @@ record never expires. Soft-deleted records follow the same rule.
 If the queue connection throws while receiving the job (Redis down, a network
 error), the record that was just stored becomes `FAILED` with the reason
 `The job could not be queued: <error>` and `JobRunner::dispatch()` rethrows the
-exception. This applies to every managed job, unique or not; no `JobFailed`
+exception (when you dispatch inside your own database transaction, the job is
+queued once it commits, so the exception comes out of that commit). Only a
+record that is still `PENDING` is marked: on the `sync` connection the job runs
+while it is being queued, so a failure inside `handle()` keeps its own reason
+and status. This applies to every managed job, unique or not; no `JobFailed`
 event is fired, since the exception reaches the caller. For a unique job, the
 unique id is free again, so dispatching once more creates and queues a new
 record (the `FAILED` one stays as it is).

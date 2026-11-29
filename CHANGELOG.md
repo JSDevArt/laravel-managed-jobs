@@ -32,7 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `The job could not be queued: <error>` and `finished_at`, and
   `JobRunner::dispatch()` rethrows the exception. For unique jobs the unique id
   is free again, so the next dispatch creates and queues a new record. No
-  `JobFailed` event is fired for it. If storing the `FAILED` status fails too,
+  `JobFailed` event is fired for it. Only a record that is still `PENDING` is
+  marked: a job that already ran and failed on the `sync` connection keeps its
+  own reason. If storing the `FAILED` status fails too,
   the queue's exception is still rethrown and the record stays `PENDING`.
 
 ### Upgrading

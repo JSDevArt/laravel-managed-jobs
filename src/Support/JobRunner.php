@@ -186,11 +186,14 @@ class JobRunner
     private static function markAsNotQueued(ManagedJob $jobExecution, Throwable $queueError): void
     {
         try {
-            $jobExecution->update([
-                'status'        => JobStatusEnum::FAILED,
-                'failed_reason' => 'The job could not be queued: ' . $queueError->getMessage(),
-                'finished_at'   => now(),
-            ]);
+            ManagedJob::withTrashed()
+                ->whereKey($jobExecution->getKey())
+                ->where('status', JobStatusEnum::PENDING)
+                ->update([
+                    'status'        => JobStatusEnum::FAILED,
+                    'failed_reason' => 'The job could not be queued: ' . $queueError->getMessage(),
+                    'finished_at'   => now(),
+                ]);
         } catch (Throwable $saveError) {
             report($saveError);
         }
