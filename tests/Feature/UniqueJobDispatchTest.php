@@ -32,8 +32,8 @@ class UniqueJobDispatchTest extends QueueTestCase
 
     public function test_a_second_dispatch_while_the_first_is_running_returns_the_first_record(): void
     {
-        $first   = $this->dispatchUnique(UniqueCompletingJob::class, 'report-1');
-        $seen    = [];
+        $first = $this->dispatchUnique(UniqueCompletingJob::class, 'report-1');
+        $seen  = [];
         Event::listen(JobStarted::class, function () use (&$seen): void {
             $seen[] = $this->dispatchUnique(UniqueCompletingJob::class, 'report-1');
         });
