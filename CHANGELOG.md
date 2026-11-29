@@ -42,6 +42,12 @@ implement `ShouldBeUnique` behave as in 3.0.0.
   deploying. The package behaviour (statuses, events, columns and commands) is
   unchanged.
 
+### Removed
+
+- **Laravel 11 support.** Laravel 11 no longer receives security fixes, so v3
+  requires Laravel 12 or 13 (`illuminate/*` `^12.0|^13.0`). Apps that stay on
+  Laravel 11 should keep using v2.x.
+
 ### Added
 
 - Test suite that runs managed jobs through Laravel's `database` queue driver and
