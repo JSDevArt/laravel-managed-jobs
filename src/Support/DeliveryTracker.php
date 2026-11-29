@@ -46,13 +46,15 @@ class DeliveryTracker
 
     /**
      * RUNNING → PENDING while the queue holds the job for another attempt.
-     * Any other status (STOPPED, FAILED, ...) is left untouched.
+     * Any other status (STOPPED, FAILED, ...) is left untouched, and so is a
+     * record another worker already picked up for a later attempt.
      */
     public function markWaiting(ManagedJob $record, JobRequeueReason $reason): void
     {
         $moved = ManagedJob::query()
             ->whereKey($record->getKey())
             ->where('status', JobStatusEnum::RUNNING)
+            ->where('attempts', $record->attempts)
             ->update(['status' => JobStatusEnum::PENDING]);
 
         if ($moved === 0) {

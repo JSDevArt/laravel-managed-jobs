@@ -12,6 +12,7 @@ use JSDevArt\LaravelManagedJobs\Events\JobProgressUpdated;
 use JSDevArt\LaravelManagedJobs\Events\JobRequeued;
 use JSDevArt\LaravelManagedJobs\Events\JobStarted;
 use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
+use JSDevArt\LaravelManagedJobs\Support\DeliveryTracker;
 use JSDevArt\LaravelManagedJobs\Tests\Fixtures\Jobs\RetriedFailingJob;
 use JSDevArt\LaravelManagedJobs\Tests\QueueTestCase;
 
@@ -111,6 +112,25 @@ class RetryLifecycleTest extends QueueTestCase
         $this->assertSame([], $this->fired(JobCompleted::class));
         $this->assertSame([], $this->fired(JobFailed::class));
         $this->assertSame(0, DB::table('jobs')->count());
+    }
+
+    public function test_a_late_requeue_does_not_overwrite_a_later_pickup(): void
+    {
+        Event::fake([JobRequeued::class]);
+
+        $record = $this->dispatchManaged(RetriedFailingJob::class);
+        $staleDelivery = $record->fresh()->forceFill(['attempts' => 1]);
+        ManagedJob::query()->whereKey($record->getKey())->update([
+            'status'   => JobStatusEnum::RUNNING,
+            'attempts' => 2,
+        ]);
+
+        app(DeliveryTracker::class)->markWaiting($staleDelivery, JobRequeueReason::EXCEPTION);
+
+        $record->refresh();
+        $this->assertSame(JobStatusEnum::RUNNING, $record->status);
+        $this->assertSame(2, $record->attempts);
+        Event::assertNotDispatched(JobRequeued::class);
     }
 
     private function stopWhenProgressIsReported(): void

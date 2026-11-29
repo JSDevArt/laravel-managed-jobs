@@ -3,6 +3,7 @@
 namespace JSDevArt\LaravelManagedJobs\Tests\Feature;
 
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use JSDevArt\LaravelManagedJobs\Tests\TestCase;
@@ -28,6 +29,25 @@ class AttemptsMigrationTest extends TestCase
         $migration->down();
         $this->assertFalse(Schema::hasColumn('managed_jobs', 'attempts'));
         $this->assertSame(3, DB::table('managed_jobs')->count());
+    }
+
+    public function test_it_respects_the_configured_table_prefix(): void
+    {
+        config()->set('managed-jobs.table_prefix', 'bg_');
+        Schema::create('bg_managed_jobs', function (Blueprint $table) {
+            $table->id('job_id');
+            $table->string('status');
+        });
+        DB::table('bg_managed_jobs')->insert(['status' => 'completed']);
+
+        $migration = $this->migration('2026_11_29_000001_add_attempts_to_managed_jobs_table.php');
+        $migration->up();
+
+        $this->assertSame(0, (int) DB::table('bg_managed_jobs')->value('attempts'));
+        $this->assertFalse(Schema::hasTable('managed_jobs'));
+
+        $migration->down();
+        $this->assertFalse(Schema::hasColumn('bg_managed_jobs', 'attempts'));
     }
 
     private function migration(string $file): Migration

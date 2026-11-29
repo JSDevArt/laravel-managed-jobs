@@ -13,11 +13,13 @@ use JSDevArt\LaravelManagedJobs\Events\JobFailed;
 use JSDevArt\LaravelManagedJobs\Events\JobProgressUpdated;
 use JSDevArt\LaravelManagedJobs\Events\JobRequeued;
 use JSDevArt\LaravelManagedJobs\Events\JobStarted;
+use JSDevArt\LaravelManagedJobs\Jobs\Middleware\EnsureLifecycleIsTracked;
 use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
 use JSDevArt\LaravelManagedJobs\Tests\Fixtures\ArrayPayload;
 use JSDevArt\LaravelManagedJobs\Tests\Fixtures\Jobs\CompletingJob;
 use JSDevArt\LaravelManagedJobs\Tests\Fixtures\Jobs\OverlappingJob;
 use JSDevArt\LaravelManagedJobs\Tests\Fixtures\Jobs\OverriddenMiddlewareJob;
+use JSDevArt\LaravelManagedJobs\Tests\Fixtures\Jobs\PresetMiddlewareJob;
 use JSDevArt\LaravelManagedJobs\Tests\Fixtures\ProgressMiddleware;
 use JSDevArt\LaravelManagedJobs\Tests\Fixtures\TestOwner;
 use JSDevArt\LaravelManagedJobs\Tests\QueueTestCase;
@@ -43,13 +45,7 @@ class JobMiddlewareTest extends QueueTestCase
 
     public function test_middleware_added_with_through_at_dispatch_runs_with_lifecycle_tracking(): void
     {
-        $record = ManagedJob::create([
-            'type'       => CompletingJob::class,
-            'status'     => JobStatusEnum::PENDING,
-            'payload'    => (new ArrayPayload)->toArray(),
-            'owner_type' => (new TestOwner)->getMorphClass(),
-            'owner_id'   => TestOwner::create()->getKey(),
-        ]);
+        $record = $this->createRecord(CompletingJob::class);
 
         CompletingJob::dispatch($record)->through([new ProgressMiddleware]);
 
@@ -79,6 +75,30 @@ class JobMiddlewareTest extends QueueTestCase
         $this->assertCount(1, $this->fired(JobFailed::class));
         $this->assertSame(1, DB::table('failed_jobs')->count());
         $this->assertSame(0, DB::table('jobs')->count());
+    }
+
+    public function test_through_at_dispatch_keeps_the_overridden_middleware_detection(): void
+    {
+        $record = $this->createRecord(OverriddenMiddlewareJob::class);
+
+        OverriddenMiddlewareJob::dispatch($record)->through([new ProgressMiddleware]);
+
+        $this->runWorker();
+
+        $record->refresh();
+        $this->assertSame(JobStatusEnum::FAILED, $record->status);
+        $this->assertStringContainsString('jobMiddleware()', $record->failed_reason);
+        $this->assertSame(0, $record->progress_percentage);
+        $this->assertSame([], $this->fired(JobStarted::class));
+    }
+
+    public function test_middleware_set_before_the_base_constructor_is_kept(): void
+    {
+        $job = new PresetMiddlewareJob($this->createRecord(CompletingJob::class));
+
+        $this->assertInstanceOf(EnsureLifecycleIsTracked::class, $job->middleware[0]);
+        $this->assertInstanceOf(ProgressMiddleware::class, $job->middleware[1]);
+        $this->assertCount(2, $job->middleware);
     }
 
     public function test_a_job_released_by_without_overlapping_waits_in_pending_without_failing(): void
@@ -112,5 +132,16 @@ class JobMiddlewareTest extends QueueTestCase
         $record->refresh();
         $this->assertSame(JobStatusEnum::COMPLETED, $record->status);
         $this->assertSame(2, $record->attempts);
+    }
+
+    private function createRecord(string $type): ManagedJob
+    {
+        return ManagedJob::create([
+            'type'       => $type,
+            'status'     => JobStatusEnum::PENDING,
+            'payload'    => (new ArrayPayload)->toArray(),
+            'owner_type' => (new TestOwner)->getMorphClass(),
+            'owner_id'   => TestOwner::create()->getKey(),
+        ]);
     }
 }

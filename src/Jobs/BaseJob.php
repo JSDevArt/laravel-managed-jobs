@@ -36,7 +36,7 @@ abstract class BaseJob implements ShouldQueue
             $this->onQueue($queue);
         }
 
-        $this->through([]);
+        $this->through($this->middleware);
     }
 
     abstract public function handle(): void;
@@ -71,7 +71,10 @@ abstract class BaseJob implements ShouldQueue
      */
     public function through($middleware)
     {
-        $this->middleware = [new EnsureLifecycleIsTracked, ...Arr::wrap($middleware)];
+        $this->middleware = [
+            new EnsureLifecycleIsTracked,
+            ...array_filter(Arr::wrap($middleware), fn (mixed $item): bool => ! $item instanceof EnsureLifecycleIsTracked),
+        ];
 
         return $this;
     }

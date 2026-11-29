@@ -37,9 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Upgrading
 
-Run `php artisan migrate` to add the `attempts` column. Deploy the new version
-to your workers before (or together with) the code that dispatches jobs: jobs
-dispatched by 3.2 carry a middleware class that older workers do not have.
+Run `php artisan migrate` to add the `attempts` column (the migration honours
+`managed-jobs.table_prefix`). Deploy the new version to your workers before (or
+together with) the code that dispatches jobs: jobs dispatched by 3.2 carry a
+middleware class that older workers do not have. For the same reason, drain the
+jobs dispatched by 3.2 before rolling workers back to 3.0.
 
 ## [3.0.0] - Unreleased
 
