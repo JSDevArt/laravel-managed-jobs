@@ -586,7 +586,9 @@ php artisan queue:retry all
 ```
 
 If the record no longer exists — for example because [pruning](#pruning-old-records) deleted it — Laravel cannot
-restore the job: it fails again with a `ModelNotFoundException`, `handle()` does not run and no record is created.
+restore the job and throws a `ModelNotFoundException`: on Laravel 13 the worker fails the retried job again; on
+Laravel 12 `queue:retry` itself reports the exception and the job stays in the failed jobs list. Either way
+`handle()` does not run and no record is created.
 Pruned records cannot be recovered, so keep `pruning.days` longer than the window in which you retry failures.
 
 ### Scheduling a managed job
