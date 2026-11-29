@@ -15,7 +15,7 @@ class AttemptsMigrationTest extends TestCase
         $this->migration('2024_01_01_000001_create_managed_jobs_table.php')->up();
         $this->seedRecords();
 
-        $migration = $this->migration('2026_11_29_000001_add_attempts_to_managed_jobs_table.php');
+        $migration = $this->migration('2026_11_29_000002_add_attempts_to_managed_jobs_table.php');
         $migration->up();
 
         $this->assertSame(
@@ -40,7 +40,7 @@ class AttemptsMigrationTest extends TestCase
         });
         DB::table('bg_managed_jobs')->insert(['status' => 'completed']);
 
-        $migration = $this->migration('2026_11_29_000001_add_attempts_to_managed_jobs_table.php');
+        $migration = $this->migration('2026_11_29_000002_add_attempts_to_managed_jobs_table.php');
         $migration->up();
 
         $this->assertSame(0, (int) DB::table('bg_managed_jobs')->value('attempts'));

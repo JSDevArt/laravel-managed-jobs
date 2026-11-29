@@ -88,6 +88,20 @@ class DefaultJobChannelResolverTest extends TestCase
         $this->assertSame([], BroadcastChannelResolver::forJob($this->job('user', 7)));
     }
 
+    public function test_an_ownerless_job_has_no_channel_even_with_broadcasting_enabled(): void
+    {
+        config()->set('managed-jobs.broadcasting.enabled', true);
+
+        $this->assertSame([], BroadcastChannelResolver::forJob(new ManagedJob));
+    }
+
+    public function test_an_ownerless_job_has_no_channel_with_flat_v1_names(): void
+    {
+        config()->set('managed-jobs.broadcasting.include_owner_type', false);
+
+        $this->assertSame([], BroadcastChannelResolver::forJob(new ManagedJob));
+    }
+
     public function test_prefix_is_configurable(): void
     {
         config()->set('managed-jobs.broadcasting.channel_prefix', 'mj');

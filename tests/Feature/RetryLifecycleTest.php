@@ -14,6 +14,7 @@ use JSDevArt\LaravelManagedJobs\Events\JobStarted;
 use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
 use JSDevArt\LaravelManagedJobs\Support\DeliveryTracker;
 use JSDevArt\LaravelManagedJobs\Tests\Fixtures\Jobs\RetriedFailingJob;
+use JSDevArt\LaravelManagedJobs\Tests\Fixtures\Jobs\UniqueRetriedFailingJob;
 use JSDevArt\LaravelManagedJobs\Tests\QueueTestCase;
 
 class RetryLifecycleTest extends QueueTestCase
@@ -131,6 +132,20 @@ class RetryLifecycleTest extends QueueTestCase
         $this->assertSame(JobStatusEnum::RUNNING, $record->status);
         $this->assertSame(2, $record->attempts);
         Event::assertNotDispatched(JobRequeued::class);
+    }
+
+    public function test_a_unique_job_waiting_for_a_retry_is_returned_by_a_repeated_dispatch(): void
+    {
+        $first = $this->dispatchManaged(UniqueRetriedFailingJob::class);
+
+        $this->runWorkerOnce();
+        $this->assertSame(JobStatusEnum::PENDING, $first->fresh()->status);
+
+        $second = $this->dispatchManaged(UniqueRetriedFailingJob::class);
+
+        $this->assertTrue($second->is($first));
+        $this->assertSame(1, ManagedJob::query()->count());
+        $this->assertSame(1, $this->queuedManagedJobs());
     }
 
     private function stopWhenProgressIsReported(): void

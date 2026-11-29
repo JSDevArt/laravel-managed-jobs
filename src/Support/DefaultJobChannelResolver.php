@@ -35,6 +35,10 @@ class DefaultJobChannelResolver implements JobChannelResolver
             return [];
         }
 
+        if ($job->owner_type === null || $job->owner_id === null) {
+            return [];
+        }
+
         return [$this->make($this->channelName($job))];
     }
 
