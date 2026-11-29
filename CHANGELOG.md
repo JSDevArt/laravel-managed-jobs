@@ -5,6 +5,30 @@ All notable changes to `laravel-managed-jobs` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.0] - Unreleased
+
+### Added
+
+- **Pruning of old records.** `ManagedJob` uses Laravel's `Prunable` trait:
+  with `managed-jobs.pruning.enabled`, `model:prune` permanently deletes
+  records in a final status (completed, failed, stopped) whose `finished_at`
+  is more than `pruning.days` (default 30) days old, together with their
+  `managed_job_files` rows and the files still on the disk. Pending and
+  running records are never pruned. Pruning is off by default.
+- When pruning is enabled, the service provider schedules a daily
+  `model:prune --model=ManagedJob` run at `pruning.schedule_at` (default
+  `03:00`) with the same overlap, single-server and background options as the
+  file expiry task. Set `pruning.schedule` to `false` to run it yourself.
+- README guide "Retries, failures and deploys": attempts and backoff,
+  `retryUntil()`, `$this->fail()`, checkpoints, dead workers and `retry_after`,
+  graceful deploys with Horizon, manual retries with `queue:retry` / Horizon,
+  and scheduling managed jobs. Every example runs in the test suite.
+
+### Changed
+
+- `ManagedJobFile::deleteStoredFile()` now holds the physical file deletion
+  shared by `managed-jobs:expire-files` and pruning.
+
 ## [3.0.0] - Unreleased
 
 ### Changed (breaking)
