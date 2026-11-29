@@ -150,9 +150,18 @@ abstract class BaseJob implements ShouldQueue
      * Called by Laravel when the job fails after exhausting retries.
      * Marks the job FAILED, stores the reason, and fires JobFailed.
      * Listen to JobFailed in your app to send notifications or trigger any side effect.
+     *
+     * A job the app already STOPPED stays STOPPED: Laravel can fail it before
+     * any middleware runs (attempts exhausted, retryUntil() passed).
      */
     public function failed(Throwable $e): void
     {
+        if ($this->isStopped()) {
+            $this->jobExecution->update(['finished_at' => $this->jobExecution->finished_at ?? now()]);
+
+            return;
+        }
+
         $this->jobExecution->update([
             'status'        => JobStatusEnum::FAILED,
             'failed_reason' => $e->getMessage(),

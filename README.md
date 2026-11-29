@@ -201,7 +201,7 @@ worker options. The record just tells the truth while the queue holds the job:
 | A middleware releases the job (e.g. `WithoutOverlapping`, `RateLimited`) | `PENDING`, fires `JobRequeued` (reason `middleware`); not a failure |
 | A worker picks it up again | `RUNNING`, `attempts` goes up, `getState()` still returns the checkpoint |
 | `handle()` throws on the last attempt | `FAILED`, fires `JobFailed` |
-| The record is `STOPPED` when a worker picks it up | Stays `STOPPED`, `handle()` does not run |
+| The record is `STOPPED` when a worker picks it up | Stays `STOPPED`, `handle()` does not run — also when Laravel fails it instead (attempts exhausted, `retryUntil()` passed): no `JobFailed` |
 
 `attempts` is how many times a worker has picked the job up — the same number
 Laravel's `attempts()` returns at that moment, `0` until the first pickup.

@@ -33,12 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A job whose record is `STOPPED` when a worker picks it up (for example, stopped
   while waiting for a retry) no longer runs `handle()`: the record stays
   `STOPPED` and gets its `finished_at`. A `STOPPED` record never goes back to
-  `PENDING`.
+  `PENDING`, and it no longer turns `FAILED` (nor fires `JobFailed`) when
+  Laravel fails the job afterwards, for example because its attempts ran out.
 
 ### Upgrading
 
 Run `php artisan migrate` to add the `attempts` column (the migration honours
-`managed-jobs.table_prefix`). Deploy the new version to your workers before (or
+`managed-jobs.table_prefix`) before restarting your workers on 3.2. Deploy the new version to your workers before (or
 together with) the code that dispatches jobs: jobs dispatched by 3.2 carry a
 middleware class that older workers do not have. For the same reason, drain the
 jobs dispatched by 3.2 before rolling workers back to 3.0.

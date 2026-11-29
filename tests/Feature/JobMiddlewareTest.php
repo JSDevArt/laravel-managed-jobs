@@ -134,6 +134,30 @@ class JobMiddlewareTest extends QueueTestCase
         $this->assertSame(2, $record->attempts);
     }
 
+    public function test_a_job_stopped_while_waiting_stays_stopped_when_the_worker_fails_it_for_exhausted_attempts(): void
+    {
+        $record = $this->dispatchManaged(OverlappingJob::class);
+        Cache::lock((new WithoutOverlapping('report'))->getLockKey(new OverlappingJob($record)), 60)->get();
+
+        $this->runWorkerOnce();
+        $this->runWorkerOnce();
+        $this->runWorkerOnce();
+        $this->assertSame(3, $record->fresh()->attempts);
+        $this->assertSame(JobStatusEnum::PENDING, $record->fresh()->status);
+
+        ManagedJob::query()->whereKey($record->getKey())->update(['status' => JobStatusEnum::STOPPED]);
+
+        $this->runWorker();
+
+        $record->refresh();
+        $this->assertSame(JobStatusEnum::STOPPED, $record->status);
+        $this->assertNull($record->failed_reason);
+        $this->assertNotNull($record->finished_at);
+        $this->assertSame([], $this->fired(JobFailed::class));
+        $this->assertSame(1, DB::table('failed_jobs')->count());
+        $this->assertSame(0, $this->queuedManagedJobs());
+    }
+
     private function createRecord(string $type): ManagedJob
     {
         return ManagedJob::create([
