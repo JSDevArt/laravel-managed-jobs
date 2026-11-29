@@ -1,6 +1,6 @@
 <?php
 
-namespace YourVendor\ManagedJobs\Contracts;
+namespace JSDevArt\LaravelManagedJobs\Contracts;
 
 /**
  * Contract for job payloads.

@@ -1,11 +1,11 @@
 <?php
 
-namespace YourVendor\ManagedJobs\Console\Commands;
+namespace JSDevArt\LaravelManagedJobs\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
-use YourVendor\ManagedJobs\Models\ManagedJobFile;
+use JSDevArt\LaravelManagedJobs\Models\ManagedJobFile;
 
 class ExpireJobFilesCommand extends Command
 {

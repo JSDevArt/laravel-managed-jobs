@@ -1,6 +1,6 @@
 <?php
 
-namespace YourVendor\ManagedJobs\Jobs;
+namespace JSDevArt\LaravelManagedJobs\Jobs;
 
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
@@ -9,13 +9,13 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Throwable;
-use YourVendor\ManagedJobs\Enums\JobStatusEnum;
-use YourVendor\ManagedJobs\Events\JobCompleted;
-use YourVendor\ManagedJobs\Events\JobFailed;
-use YourVendor\ManagedJobs\Events\JobProgressUpdated;
-use YourVendor\ManagedJobs\Events\JobStarted;
-use YourVendor\ManagedJobs\Models\ManagedJob;
-use YourVendor\ManagedJobs\Models\ManagedJobFile;
+use JSDevArt\LaravelManagedJobs\Enums\JobStatusEnum;
+use JSDevArt\LaravelManagedJobs\Events\JobCompleted;
+use JSDevArt\LaravelManagedJobs\Events\JobFailed;
+use JSDevArt\LaravelManagedJobs\Events\JobProgressUpdated;
+use JSDevArt\LaravelManagedJobs\Events\JobStarted;
+use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
+use JSDevArt\LaravelManagedJobs\Models\ManagedJobFile;
 
 abstract class BaseJob implements ShouldQueue
 {

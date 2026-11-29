@@ -75,7 +75,7 @@ Relation::enforceMorphMap([
 Implement `JobPayload` on any class that has a `toArray()` method.
 
 ```php
-use YourVendor\ManagedJobs\Contracts\JobPayload;
+use JSDevArt\LaravelManagedJobs\Contracts\JobPayload;
 
 class GenerateReportPayload implements JobPayload
 {
@@ -101,7 +101,7 @@ class GenerateReportPayload implements JobPayload
 Extend `BaseJob` and implement `handle()`.
 
 ```php
-use YourVendor\ManagedJobs\Jobs\BaseJob;
+use JSDevArt\LaravelManagedJobs\Jobs\BaseJob;
 
 class GenerateReportJob extends BaseJob
 {
@@ -132,7 +132,7 @@ class GenerateReportJob extends BaseJob
 ### 4. Dispatch it
 
 ```php
-use YourVendor\ManagedJobs\Support\JobRunner;
+use JSDevArt\LaravelManagedJobs\Support\JobRunner;
 
 $job = JobRunner::dispatch(
     job:     GenerateReportJob::class,
@@ -388,7 +388,7 @@ return [
         'enabled'            => true,
         // Channel policy. Swap for your own JobChannelResolver to control
         // exactly which channels events broadcast on (tenant, team, service…).
-        'resolver'           => \YourVendor\ManagedJobs\Support\DefaultJobChannelResolver::class,
+        'resolver'           => \JSDevArt\LaravelManagedJobs\Support\DefaultJobChannelResolver::class,
         'channel_prefix'     => 'jobs',   // → jobs.{ownerType}.{ownerId}
         'include_owner_type' => true,     // false → v1-style jobs.{id} (single owner type only)
         'channel_type'       => 'public', // 'public' | 'private' | 'presence'
@@ -421,8 +421,8 @@ return [
 The package fires a plain Laravel event at every status transition. Listen to them in your `AppServiceProvider` or `EventServiceProvider` and do whatever your app needs:
 
 ```php
-use YourVendor\ManagedJobs\Events\JobCompleted;
-use YourVendor\ManagedJobs\Events\JobFailed;
+use JSDevArt\LaravelManagedJobs\Events\JobCompleted;
+use JSDevArt\LaravelManagedJobs\Events\JobFailed;
 
 // Send an email
 Event::listen(JobCompleted::class, function (JobCompleted $event) {
@@ -462,8 +462,8 @@ any naming you like, without patching the package:
 namespace App\ManagedJobs;
 
 use Illuminate\Broadcasting\PrivateChannel;
-use YourVendor\ManagedJobs\Contracts\JobChannelResolver;
-use YourVendor\ManagedJobs\Models\ManagedJob;
+use JSDevArt\LaravelManagedJobs\Contracts\JobChannelResolver;
+use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
 
 class TenantChannelResolver implements JobChannelResolver
 {

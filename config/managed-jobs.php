@@ -41,7 +41,7 @@ return [
     |                      the broadcaster is bypassed.
     |
     | resolver           – Class implementing
-    |                      YourVendor\ManagedJobs\Contracts\JobChannelResolver.
+    |                      JSDevArt\LaravelManagedJobs\Contracts\JobChannelResolver.
     |                      Decides which channels a job's events broadcast on.
     |                      Point this at your own class to add tenant / team /
     |                      service channels or change the naming entirely — that
@@ -64,7 +64,7 @@ return [
     */
     'broadcasting' => [
         'enabled'            => true,
-        'resolver'           => \YourVendor\ManagedJobs\Support\DefaultJobChannelResolver::class,
+        'resolver'           => \JSDevArt\LaravelManagedJobs\Support\DefaultJobChannelResolver::class,
         'channel_prefix'     => 'jobs',
         'include_owner_type' => true,
         'channel_type'       => 'public',  // 'public' | 'private' | 'presence'

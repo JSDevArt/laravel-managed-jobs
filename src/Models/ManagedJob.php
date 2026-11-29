@@ -1,13 +1,13 @@
 <?php
 
-namespace YourVendor\ManagedJobs\Models;
+namespace JSDevArt\LaravelManagedJobs\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use YourVendor\ManagedJobs\Enums\JobStatusEnum;
+use JSDevArt\LaravelManagedJobs\Enums\JobStatusEnum;
 
 class ManagedJob extends Model
 {

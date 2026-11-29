@@ -1,17 +1,17 @@
 <?php
 
-namespace YourVendor\ManagedJobs\Tests\Feature;
+namespace JSDevArt\LaravelManagedJobs\Tests\Feature;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Schema;
-use YourVendor\ManagedJobs\Contracts\JobPayload;
-use YourVendor\ManagedJobs\Jobs\BaseJob;
-use YourVendor\ManagedJobs\Models\ManagedJob;
-use YourVendor\ManagedJobs\Support\JobRunner;
-use YourVendor\ManagedJobs\Tests\TestCase;
+use JSDevArt\LaravelManagedJobs\Contracts\JobPayload;
+use JSDevArt\LaravelManagedJobs\Jobs\BaseJob;
+use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
+use JSDevArt\LaravelManagedJobs\Support\JobRunner;
+use JSDevArt\LaravelManagedJobs\Tests\TestCase;
 
 class JobRunnerTest extends TestCase
 {

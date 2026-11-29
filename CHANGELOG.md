@@ -5,6 +5,32 @@ All notable changes to `laravel-managed-jobs` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - Unreleased
+
+### Changed (breaking)
+
+- **New namespace.** Every class moves from `YourVendor\ManagedJobs` to
+  `JSDevArt\LaravelManagedJobs`, including the auto-discovered
+  `ManagedJobsServiceProvider` and the default `broadcasting.resolver` class in
+  `config/managed-jobs.php`. No alias for the old namespace is provided, so jobs
+  queued with v2 cannot be processed by v3 workers: drain the queue before
+  deploying. The package behaviour (statuses, events, columns and commands) is
+  unchanged.
+
+### Added
+
+- Test suite that runs managed jobs through Laravel's `database` queue driver and
+  a real queue worker, covering the lifecycle, failures and retries, external
+  stops, progress, checkpoints, file registration and expiry, and transactional
+  dispatch.
+- GitHub Actions workflow running the suite on every push to `master` and every
+  pull request, on each supported Laravel / PHP combination plus a lowest
+  dependencies run.
+
+### Upgrading
+
+See [UPGRADE.md](UPGRADE.md#v2--v3).
+
 ## [2.0.0] - 2026-07-22
 
 ### Changed (breaking)

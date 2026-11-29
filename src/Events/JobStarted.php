@@ -1,10 +1,10 @@
 <?php
 
-namespace YourVendor\ManagedJobs\Events;
+namespace JSDevArt\LaravelManagedJobs\Events;
 
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
-use YourVendor\ManagedJobs\Models\ManagedJob;
-use YourVendor\ManagedJobs\Support\BroadcastChannelResolver;
+use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
+use JSDevArt\LaravelManagedJobs\Support\BroadcastChannelResolver;
 
 class JobStarted implements ShouldBroadcast
 {

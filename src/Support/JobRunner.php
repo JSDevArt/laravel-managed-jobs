@@ -1,14 +1,14 @@
 <?php
 
-namespace YourVendor\ManagedJobs\Support;
+namespace JSDevArt\LaravelManagedJobs\Support;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-use YourVendor\ManagedJobs\Contracts\JobPayload;
-use YourVendor\ManagedJobs\Enums\JobStatusEnum;
-use YourVendor\ManagedJobs\Jobs\BaseJob;
-use YourVendor\ManagedJobs\Models\ManagedJob;
+use JSDevArt\LaravelManagedJobs\Contracts\JobPayload;
+use JSDevArt\LaravelManagedJobs\Enums\JobStatusEnum;
+use JSDevArt\LaravelManagedJobs\Jobs\BaseJob;
+use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
 
 class JobRunner
 {

@@ -1,5 +1,55 @@
 # Upgrade guide
 
+## v2 → v3
+
+v3 renames the package namespace from `YourVendor\ManagedJobs` to
+`JSDevArt\LaravelManagedJobs`. Nothing else changes: statuses, events, columns,
+commands and configuration keys are the same as in v2, and there is no database
+migration.
+
+### 1. Drain the queue before deploying
+
+Queued jobs store their class names. A job queued by v2 references
+`YourVendor\ManagedJobs\…` classes that no longer exist in v3, so a v3 worker
+cannot process it. Stop dispatching new managed jobs, let your workers finish the
+pending ones, and deploy v3 only once the queues that run managed jobs are empty.
+
+### 2. Bump the package
+
+```bash
+composer require jsdevart/laravel-managed-jobs:^3.0
+```
+
+### 3. Update your `use` statements
+
+Replace the old namespace everywhere in your app — jobs, payloads, listeners,
+channel resolvers and tests:
+
+```diff
+-use YourVendor\ManagedJobs\Jobs\BaseJob;
+-use YourVendor\ManagedJobs\Support\JobRunner;
++use JSDevArt\LaravelManagedJobs\Jobs\BaseJob;
++use JSDevArt\LaravelManagedJobs\Support\JobRunner;
+```
+
+A project-wide search for `YourVendor\ManagedJobs` finds every occurrence.
+
+### 4. Update the published config
+
+If you published `config/managed-jobs.php`, point the resolver at the new
+namespace (or at your own resolver class, which is unaffected):
+
+```diff
+ 'broadcasting' => [
+-    'resolver' => \YourVendor\ManagedJobs\Support\DefaultJobChannelResolver::class,
++    'resolver' => \JSDevArt\LaravelManagedJobs\Support\DefaultJobChannelResolver::class,
+ ],
+```
+
+The service provider is auto-discovered. If you disabled discovery and register
+it manually, update that reference to
+`JSDevArt\LaravelManagedJobs\ManagedJobsServiceProvider` too.
+
 ## v1 → v2
 
 v2 makes job ownership **polymorphic**: a job can be owned by any Eloquent model,

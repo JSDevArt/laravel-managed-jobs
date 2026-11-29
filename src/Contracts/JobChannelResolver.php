@@ -1,9 +1,9 @@
 <?php
 
-namespace YourVendor\ManagedJobs\Contracts;
+namespace JSDevArt\LaravelManagedJobs\Contracts;
 
 use Illuminate\Broadcasting\Channel;
-use YourVendor\ManagedJobs\Models\ManagedJob;
+use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
 
 /**
  * Resolves the broadcast channels a job's lifecycle events publish on.
