@@ -12,6 +12,7 @@ use JSDevArt\LaravelManagedJobs\Enums\JobStatusEnum;
 use JSDevArt\LaravelManagedJobs\Events\JobCompleted;
 use JSDevArt\LaravelManagedJobs\Events\JobFailed;
 use JSDevArt\LaravelManagedJobs\Events\JobProgressUpdated;
+use JSDevArt\LaravelManagedJobs\Events\JobRequeued;
 use JSDevArt\LaravelManagedJobs\Events\JobStarted;
 use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
 use JSDevArt\LaravelManagedJobs\Support\JobRunner;
@@ -40,7 +41,8 @@ class RetriesFailuresAndDeploysTest extends QueueTestCase
         $record = $this->dispatchManaged(BackoffJob::class);
 
         $this->runWorker();
-        $this->assertSame(JobStatusEnum::RUNNING, $record->fresh()->status);
+        $this->assertSame(JobStatusEnum::PENDING, $record->fresh()->status);
+        $this->assertSame(1, $record->fresh()->attempts);
         $this->assertSame(now()->addSeconds(10)->getTimestamp(), DB::table('jobs')->value('available_at'));
 
         $this->travel(10)->seconds();
@@ -51,8 +53,10 @@ class RetriesFailuresAndDeploysTest extends QueueTestCase
         $this->runWorker();
 
         $this->assertSame(JobStatusEnum::COMPLETED, $record->fresh()->status);
+        $this->assertSame(3, $record->fresh()->attempts);
         $this->assertSame(1, ManagedJob::count());
         $this->assertCount(3, $this->fired(JobStarted::class));
+        $this->assertCount(2, $this->fired(JobRequeued::class));
         $this->assertSame([], $this->fired(JobFailed::class));
     }
 

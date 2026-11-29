@@ -549,19 +549,16 @@ so everything below is plain Laravel (and Horizon) configuration. This section s
 live in [`tests/Fixtures/Jobs`](tests/Fixtures/Jobs) and the tests in
 [`tests/Feature/RetriesFailuresAndDeploysTest.php`](tests/Feature/RetriesFailuresAndDeploysTest.php).
 
-What happens to the record:
-
-| Moment | Record |
-|--------|--------|
-| A worker picks up the job (first attempt or any retry) | Same record, `status = RUNNING`, `started_at` updated, `JobStarted` fired |
-| An attempt throws and Laravel will try again | Stays `RUNNING` until the next attempt picks it up |
-| Attempts exhausted, deadline passed, or `$this->fail()` | `FAILED` with `failed_reason` and `finished_at`, `JobFailed` fired |
-| A later attempt succeeds | `COMPLETED`, `finished_at` updated |
+Every attempt, retry and redelivery uses **the same record**. While the queue holds the job for another attempt
+the record is `PENDING`, and each pickup moves it to `RUNNING` with the current `attempts` — see
+[Status between attempts](#status-between-attempts) for the full table. Attempts exhausted, a passed deadline or
+`$this->fail()` end it `FAILED` with `failed_reason` and `finished_at`; a later successful attempt ends it
+`COMPLETED`.
 
 ### Attempts and backoff per job
 
 Set `$tries` and `$backoff` on the job class. Between attempts Laravel keeps the job in the queue with a delay; the
-record stays `RUNNING` and is the same record on every attempt
+record is `PENDING` (and `JobRequeued` fires) until the next attempt picks it up
 ([`BackoffJob`](tests/Fixtures/Jobs/BackoffJob.php)):
 
 ```php
@@ -661,8 +658,8 @@ If the third row throws, the next attempt starts at the third row instead of the
 ### Dead workers and deploys
 
 If a worker dies mid-attempt (out of memory, killed container), the job is still reserved in the queue. Laravel hands
-it to another worker once the connection's `retry_after` has passed; the redelivered attempt uses the same record,
-which stays `RUNNING` until then. A redelivery counts as an attempt: with `$tries = 1` it is marked `FAILED`
+it to another worker once the connection's `retry_after` has passed. Nobody is left to update the record, so it
+stays `RUNNING` until then; the redelivered attempt uses the same record. A redelivery counts as an attempt: with `$tries = 1` it is marked `FAILED`
 ("attempted too many times") without running `handle()`, so give jobs that must survive a dead worker at least
 `$tries = 2` ([`LongRunningJob`](tests/Fixtures/Jobs/LongRunningJob.php)):
 
@@ -710,8 +707,8 @@ described above.
 ### Retrying failed jobs by hand
 
 `php artisan queue:retry <id|all>` — or the *Retry* button in Horizon — pushes the failed job back onto the queue.
-The job carries the id of its record, so **no new record is created**: the same record goes from `FAILED` to
-`RUNNING` when a worker picks it up, keeps its checkpoint, and gets a new `finished_at` when it ends.
+The job carries the id of its record, so **no new record is created**: the same record stays `FAILED` until a
+worker picks the job up, then moves to `RUNNING`, keeps its checkpoint, and gets a new `finished_at` when it ends.
 
 ```bash
 php artisan queue:retry all
@@ -737,7 +734,9 @@ Schedule::call(function () use ($owner) {
 })->dailyAt('02:00')->name('nightly-report');
 ```
 
-Replace `CompletingJob`, `ArrayPayload` and `$owner` with your job, payload and owner model.
+Replace `CompletingJob`, `ArrayPayload` and `$owner` with your job, payload and owner model (or leave the owner
+out for [jobs without an owner](#jobs-without-an-owner)). If the job class is [unique](#unique-jobs), a run that
+finds the previous record still `PENDING` or `RUNNING` gets that record back instead of a new one.
 
 ---
 
