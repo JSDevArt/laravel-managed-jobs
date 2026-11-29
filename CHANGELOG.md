@@ -5,6 +5,31 @@ All notable changes to `laravel-managed-jobs` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - Unreleased
+
+### Added
+
+- **Ownerless jobs.** The `owner` argument of `JobRunner::dispatch()` is now
+  optional. A job dispatched without an owner is stored with `owner_type` and
+  `owner_id` set to `null` and runs exactly like an owned one (lifecycle,
+  progress, checkpoints, files, events). The default channel resolver returns no
+  channel for it, and `ManagedJob::ownedBy()` never returns it.
+- **`ShouldBeUnique` support.** Dispatching a job that implements
+  `ShouldBeUnique` while a record of the same class and unique id is `PENDING`
+  or `RUNNING` returns that record unchanged instead of creating a new one that
+  would never run. Once the record reaches a final status, the next dispatch
+  creates a new record and queues it; a unique lock left behind by the previous
+  run no longer blocks it.
+- New migration making `managed_jobs.owner_type` and `owner_id` nullable and
+  adding a nullable `unique_key` column with an index on (`type`, `unique_key`).
+  Rolling it back fails with an explicit error, and changes nothing, while
+  ownerless records exist.
+
+### Upgrading
+
+Run `php artisan migrate`. No code changes are required; jobs that do not
+implement `ShouldBeUnique` behave as in 3.0.0.
+
 ## [3.0.0] - Unreleased
 
 ### Changed (breaking)

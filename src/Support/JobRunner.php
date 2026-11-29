@@ -2,7 +2,11 @@
 
 namespace JSDevArt\LaravelManagedJobs\Support;
 
+use Illuminate\Bus\UniqueLock;
+use Illuminate\Contracts\Cache\Repository as Cache;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Bus\PendingDispatch;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use JSDevArt\LaravelManagedJobs\Contracts\JobPayload;
@@ -21,7 +25,8 @@ class JobRunner
      *
      * @param  class-string<BaseJob>  $job          Fully qualified class name of the job.
      * @param  JobPayload             $payload      Serializable payload for the job.
-     * @param  Model                  $owner        Any Eloquent model that owns this job execution.
+     * @param  Model|null             $owner        Optional: any Eloquent model that owns this job execution.
+     *                                              null = ownerless job (stored without an owner, never broadcast).
      * @param  Model|null             $triggeredBy  Optional: admin/system model acting on behalf of the owner.
      * @param  string|null            $queue        Override the queue name for this dispatch only.
      *                                              null = use global config('managed-jobs.queue.name').
@@ -33,7 +38,7 @@ class JobRunner
     public static function dispatch(
         string $job,
         JobPayload $payload,
-        Model $owner,
+        ?Model $owner = null,
         ?Model $triggeredBy = null,
         ?string $queue = null,
         ?string $connection = null,
@@ -44,32 +49,74 @@ class JobRunner
             );
         }
 
-        return DB::transaction(function () use ($job, $payload, $owner, $triggeredBy, $queue, $connection) {
-            $jobExecution = ManagedJob::create([
-                'type'              => $job,
-                'status'            => JobStatusEnum::PENDING,
-                'payload'           => $payload->toArray(),
-                'owner_type'        => $owner->getMorphClass(),
-                'owner_id'          => $owner->getKey(),
-                'triggered_by_type' => $triggeredBy?->getMorphClass(),
-                'triggered_by_id'   => $triggeredBy?->getKey(),
-            ]);
+        $jobExecution = new ManagedJob([
+            'type'              => $job,
+            'status'            => JobStatusEnum::PENDING,
+            'payload'           => $payload->toArray(),
+            'owner_type'        => $owner?->getMorphClass(),
+            'owner_id'          => $owner?->getKey(),
+            'triggered_by_type' => $triggeredBy?->getMorphClass(),
+            'triggered_by_id'   => $triggeredBy?->getKey(),
+        ]);
 
-            DB::afterCommit(function () use ($job, $jobExecution, $queue, $connection) {
-                $pending = $job::dispatch($jobExecution);
+        $instance = new $job($jobExecution);
 
-                // Per-dispatch overrides supersede global config defaults that
-                // BaseJob::__construct() already applied via onConnection/onQueue.
-                if ($connection !== null) {
-                    $pending->onConnection($connection);
+        return DB::transaction(function () use ($instance, $jobExecution, $queue, $connection) {
+            $uniqueKey = self::uniqueKey($instance);
+
+            if ($uniqueKey !== null) {
+                $live = self::liveRecordFor($jobExecution->type, $uniqueKey);
+
+                if ($live !== null) {
+                    return $live;
                 }
 
-                if ($queue !== null) {
-                    $pending->onQueue($queue);
-                }
-            });
+                $jobExecution->unique_key = $uniqueKey;
+            }
+
+            $jobExecution->save();
+
+            DB::afterCommit(fn () => self::enqueue($instance, $queue, $connection));
 
             return $jobExecution;
         });
+    }
+
+    private static function uniqueKey(BaseJob $instance): ?string
+    {
+        if (! $instance instanceof ShouldBeUnique) {
+            return null;
+        }
+
+        return (string) (method_exists($instance, 'uniqueId')
+            ? $instance->uniqueId()
+            : ($instance->uniqueId ?? ''));
+    }
+
+    private static function liveRecordFor(string $type, string $uniqueKey): ?ManagedJob
+    {
+        return ManagedJob::query()
+            ->where('type', $type)
+            ->where('unique_key', $uniqueKey)
+            ->whereIn('status', [JobStatusEnum::PENDING, JobStatusEnum::RUNNING])
+            ->oldest('job_id')
+            ->first();
+    }
+
+    private static function enqueue(BaseJob $instance, ?string $queue, ?string $connection): void
+    {
+        if ($instance instanceof ShouldBeUnique) {
+            (new UniqueLock(app(Cache::class)))->release($instance);
+        }
+
+        $pending = new PendingDispatch($instance);
+
+        if ($connection !== null) {
+            $pending->onConnection($connection);
+        }
+
+        if ($queue !== null) {
+            $pending->onQueue($queue);
+        }
     }
 }
