@@ -285,7 +285,8 @@ class RebuildSearchIndexJob extends BaseJob implements ShouldBeUnique
 }
 ```
 
-While a record of the same class and unique id is `PENDING` or `RUNNING`,
+While a record of the same class and unique id is `PENDING` or `RUNNING`
+(only `PENDING` for [unique until processing](#unique-until-processing) jobs),
 `JobRunner::dispatch()` creates nothing and queues nothing: it returns that
 existing record, unchanged — the owner, payload and `triggeredBy` of the
 repeated call are discarded. Once the record reaches a final status
@@ -297,13 +298,77 @@ The record, not Laravel's unique lock, decides. Laravel still takes its lock wit
 your `uniqueFor` / `uniqueVia` settings, but:
 
 - a record still `PENDING` or `RUNNING` keeps blocking new dispatches after the
-  lock has expired or been released (for example, when the worker died
-  mid-job);
+  lock has been released (for example, when the worker died mid-job), until it
+  is older than [`uniqueFor`](#expiring-with-uniquefor) when the job defines it;
 - once the record is final, a lock left behind by that run is released so the
   new record is queued instead of waiting for the lock to expire.
 
 To unblock a record stuck in `RUNNING` (a worker that died), set it to `STOPPED`
 — see the stop endpoint in [HTTP endpoints](#http-endpoints).
+
+A soft-deleted record that is still `PENDING` or `RUNNING` keeps blocking: its
+job is still on the queue and will run.
+
+### Unique until processing
+
+A class implementing Laravel's `ShouldBeUniqueUntilProcessing` is unique only
+while it waits on the queue, as in Laravel. A `PENDING` record of the same class
+and unique id blocks a new dispatch (the existing record is returned); a
+`RUNNING` one does not, so the dispatch creates and queues a new record while
+the running one carries on. A job can therefore queue its own next run from
+`handle()`:
+
+```php
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
+
+class SyncCatalogJob extends BaseJob implements ShouldBeUniqueUntilProcessing
+{
+    public function uniqueId(): string
+    {
+        return $this->jobExecution->payload['catalog'];
+    }
+
+    public function handle(): void
+    {
+        $nextPage = $this->syncPage($this->jobExecution->payload['page']);
+
+        if ($nextPage !== null) {
+            JobRunner::dispatch(self::class, new SyncCatalogPayload($this->uniqueId(), $nextPage));
+        }
+    }
+}
+```
+
+| Record of the same class and unique id | `ShouldBeUnique` | `ShouldBeUniqueUntilProcessing` |
+|---|---|---|
+| `PENDING` | returned, nothing queued | returned, nothing queued |
+| `RUNNING` | returned, nothing queued | new record created and queued |
+| `COMPLETED`, `FAILED` or `STOPPED` | new record created and queued | new record created and queued |
+
+### Expiring with `uniqueFor`
+
+When the job defines `uniqueFor` (the property or the method, in seconds), a
+`PENDING` or `RUNNING` record created more than `uniqueFor` seconds before the
+new dispatch no longer blocks it: a new record is created and queued, and the
+old one is left as it is. This mirrors Laravel's unique lock, which expires
+after `uniqueFor` seconds, and keeps a record whose job was lost from the queue
+from blocking that unique id forever. Without `uniqueFor` (or with `0`), a live
+record never expires. Soft-deleted records follow the same rule.
+
+### When the job cannot be queued
+
+If the queue connection throws while receiving the job (Redis down, a network
+error), the record that was just stored becomes `FAILED` with the reason
+`The job could not be queued: <error>` and `JobRunner::dispatch()` rethrows the
+exception. This applies to every managed job, unique or not; no `JobFailed`
+event is fired, since the exception reaches the caller. For a unique job, the
+unique id is free again, so dispatching once more creates and queues a new
+record (the `FAILED` one stays as it is).
+
+If the queue did accept the job before throwing, the job still runs: the worker
+moves the record to `RUNNING` and it ends like any other job. If storing the
+`FAILED` status fails as well, the queue's exception is rethrown, the storage
+error is reported, and the record stays `PENDING`.
 
 Concurrent dispatches of the same unique job (a double click, a retried webhook,
 a scheduler on several servers) are serialized with a short cache lock on the

@@ -6,6 +6,7 @@ use Illuminate\Bus\UniqueLock;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -69,7 +70,7 @@ class JobRunner
         $instance = new $job($jobExecution);
 
         if (! $instance instanceof ShouldBeUnique) {
-            return self::store($jobExecution, fn () => self::enqueue($jobExecution, $queue, $connection));
+            return self::store($jobExecution, fn () => self::enqueueOrFail($jobExecution, $queue, $connection));
         }
 
         return self::dispatchUnique($instance, $queue, $connection);
@@ -104,7 +105,7 @@ class JobRunner
         $dispatchLock = self::uniqueDispatchLock($instance);
         $dispatchLock->block(self::UNIQUE_DISPATCH_LOCK_SECONDS + 1);
 
-        $live = self::liveRecordFor($jobExecution->type, $jobExecution->unique_key);
+        $live = self::liveRecordFor($instance);
 
         if ($live !== null) {
             $dispatchLock->release();
@@ -116,7 +117,7 @@ class JobRunner
             return self::store($jobExecution, function () use ($instance, $jobExecution, $queue, $connection, $dispatchLock) {
                 try {
                     (new UniqueLock(app(Cache::class)))->release($instance);
-                    self::enqueue($jobExecution, $queue, $connection);
+                    self::enqueueOrFail($jobExecution, $queue, $connection);
                 } finally {
                     $dispatchLock->release();
                 }
@@ -139,15 +140,60 @@ class JobRunner
         });
     }
 
-    private static function liveRecordFor(string $type, string $uniqueKey): ?ManagedJob
+    private static function liveRecordFor(BaseJob&ShouldBeUnique $instance): ?ManagedJob
     {
+        $uniqueFor = self::uniqueFor($instance);
+
         return ManagedJob::withTrashed()
-            ->where('type', $type)
-            ->where('unique_key', $uniqueKey)
-            ->whereIn('status', [JobStatusEnum::PENDING, JobStatusEnum::RUNNING])
+            ->where('type', $instance::class)
+            ->where('unique_key', $instance->jobExecution->unique_key)
+            ->whereIn('status', self::blockingStatuses($instance))
+            ->when($uniqueFor > 0, fn ($query) => $query->where('created_at', '>=', now()->subSeconds($uniqueFor)))
             ->lockForUpdate()
             ->oldest('job_id')
             ->first();
+    }
+
+    private static function blockingStatuses(ShouldBeUnique $instance): array
+    {
+        if ($instance instanceof ShouldBeUniqueUntilProcessing) {
+            return [JobStatusEnum::PENDING];
+        }
+
+        return [JobStatusEnum::PENDING, JobStatusEnum::RUNNING];
+    }
+
+    private static function uniqueFor(ShouldBeUnique $instance): int
+    {
+        if (method_exists($instance, 'uniqueFor')) {
+            return (int) $instance->uniqueFor();
+        }
+
+        return (int) ($instance->uniqueFor ?? 0);
+    }
+
+    private static function enqueueOrFail(ManagedJob $jobExecution, ?string $queue, ?string $connection): void
+    {
+        try {
+            self::enqueue($jobExecution, $queue, $connection);
+        } catch (Throwable $e) {
+            self::markAsNotQueued($jobExecution, $e);
+
+            throw $e;
+        }
+    }
+
+    private static function markAsNotQueued(ManagedJob $jobExecution, Throwable $queueError): void
+    {
+        try {
+            $jobExecution->update([
+                'status'        => JobStatusEnum::FAILED,
+                'failed_reason' => 'The job could not be queued: ' . $queueError->getMessage(),
+                'finished_at'   => now(),
+            ]);
+        } catch (Throwable $saveError) {
+            report($saveError);
+        }
     }
 
     private static function enqueue(ManagedJob $jobExecution, ?string $queue, ?string $connection): void
