@@ -479,6 +479,45 @@ php artisan managed-jobs:expire-files
 
 ---
 
+## Pruning old records
+
+Finished records stay in `managed_jobs` until you delete them. The `ManagedJob` model uses Laravel's
+[`Prunable`](https://laravel.com/docs/eloquent#pruning-models) trait, so `model:prune` can remove them for you.
+Pruning is **off by default** — upgrading the package never deletes data on its own. Turn it on in
+`config/managed-jobs.php`:
+
+```php
+'pruning' => [
+    'enabled'     => true,
+    'days'        => 30,      // prune records that finished more than 30 days ago
+    'schedule'    => true,    // let the package schedule model:prune daily
+    'schedule_at' => '03:00',
+],
+```
+
+When enabled, `model:prune` permanently deletes every record that:
+
+- is `COMPLETED`, `FAILED` or `STOPPED` (`PENDING` and `RUNNING` records are never pruned, whatever their age), and
+- has a `finished_at` more than `days` calendar days before the moment the command runs (app timezone). A record
+  that finished exactly 30 days ago is kept until the next run.
+
+Each pruned record takes its files with it: the `managed_job_files` rows (including the ones already expired) and
+the physical files still on the disk. A file that is already gone from the disk is skipped without error. Soft-deleted
+records that qualify are deleted for good as well. **A pruned record cannot be recovered.**
+
+With `schedule` on, the package registers a daily `model:prune` run for `ManagedJob` at `schedule_at`, in your
+scheduler's timezone, with the same `without_overlapping`, `on_one_server` and `run_in_background` options as the
+file expiry task. Set `schedule` to `false` to run it yourself — `model:prune` only discovers models in your
+`app/Models` directory, so name the package model explicitly:
+
+```bash
+php artisan model:prune --model="JSDevArt\LaravelManagedJobs\Models\ManagedJob"
+```
+
+Running it again only deletes what qualifies at that moment, and a new `days` value applies from the next run.
+
+---
+
 ## Fault tolerance
 
 Use `saveState()` to write a checkpoint after each unit of work. On retry, read it back with `getState()` to skip already-processed items:
@@ -499,6 +538,205 @@ public function handle(): void
     });
 }
 ```
+
+---
+
+## Retries, failures and deploys
+
+The package does not ship its own retry, timeout or failure machinery: a managed job is a regular Laravel queued job,
+so everything below is plain Laravel (and Horizon) configuration. This section shows how each piece affects the
+`ManagedJob` record. Every example is taken from the package's test suite and runs on every build: the job classes
+live in [`tests/Fixtures/Jobs`](tests/Fixtures/Jobs) and the tests in
+[`tests/Feature/RetriesFailuresAndDeploysTest.php`](tests/Feature/RetriesFailuresAndDeploysTest.php).
+
+Every attempt, retry and redelivery uses **the same record**. While the queue holds the job for another attempt
+the record is `PENDING`, and each pickup moves it to `RUNNING` with the current `attempts` — see
+[Status between attempts](#status-between-attempts) for the full table. Attempts exhausted, a passed deadline or
+`$this->fail()` end it `FAILED` with `failed_reason` and `finished_at`; a later successful attempt ends it
+`COMPLETED`.
+
+### Attempts and backoff per job
+
+Set `$tries` and `$backoff` on the job class. Between attempts Laravel keeps the job in the queue with a delay; the
+record is `PENDING` (and `JobRequeued` fires) until the next attempt picks it up
+([`BackoffJob`](tests/Fixtures/Jobs/BackoffJob.php)):
+
+```php
+class BackoffJob extends BaseJob
+{
+    public int $tries = 3;
+
+    public array $backoff = [10, 30];
+
+    public function handle(): void
+    {
+        if ($this->attempts() < 3) {
+            throw new RuntimeException('Service unavailable');
+        }
+    }
+}
+```
+
+The first retry waits 10 seconds, the second 30; the third attempt completes the record.
+
+To retry for a period of time instead of a number of attempts, define `retryUntil()`. It takes precedence over
+`$tries`; once the deadline has passed the next pickup marks the record `FAILED`
+([`DeadlineJob`](tests/Fixtures/Jobs/DeadlineJob.php)):
+
+```php
+class DeadlineJob extends BaseJob
+{
+    public int $backoff = 60;
+
+    public function retryUntil(): DateTimeInterface
+    {
+        return now()->addMinutes(5);
+    }
+
+    public function handle(): void
+    {
+        throw new RuntimeException('Service unavailable');
+    }
+}
+```
+
+### Failing for good with `$this->fail()`
+
+When retrying cannot help (invalid input, a missing resource), call `$this->fail()` and return. The record becomes
+`FAILED` with your message as `failed_reason`, `JobFailed` fires, and the remaining `$tries` are not used
+([`ValidatingJob`](tests/Fixtures/Jobs/ValidatingJob.php)):
+
+```php
+class ValidatingJob extends BaseJob
+{
+    public int $tries = 5;
+
+    public function handle(): void
+    {
+        $invoiceId = $this->jobExecution->payload['invoice_id'] ?? null;
+
+        if ($invoiceId === null) {
+            $this->fail('The payload has no invoice_id.');
+
+            return;
+        }
+
+        $this->updateProgress(100, "Invoice {$invoiceId} sent");
+    }
+}
+```
+
+### Resuming from a checkpoint
+
+`saveState()` writes to the record, so the checkpoint survives every retry — automatic, after a dead worker, or
+manual. Save it after each unit of work and read it back with `getState()` at the start
+([`ImportRowsJob`](tests/Fixtures/Jobs/ImportRowsJob.php)):
+
+```php
+class ImportRowsJob extends BaseJob
+{
+    public int $tries = 2;
+
+    public function handle(): void
+    {
+        $rows = $this->jobExecution->payload['rows'];
+        $next = $this->getState()['next'] ?? 0;
+
+        foreach (array_slice($rows, $next, preserve_keys: true) as $index => $row) {
+            $this->importRow($row);
+            $this->saveState(['next' => $index + 1]);
+            $this->updateProgress(intdiv(($index + 1) * 100, count($rows)), "Imported {$row}");
+        }
+    }
+
+    protected function importRow(string $row): void {}
+}
+```
+
+If the third row throws, the next attempt starts at the third row instead of the first.
+
+### Dead workers and deploys
+
+If a worker dies mid-attempt (out of memory, killed container), the job is still reserved in the queue. Laravel hands
+it to another worker once the connection's `retry_after` has passed. Nobody is left to update the record, so it
+stays `RUNNING` until then; the redelivered attempt uses the same record. A redelivery counts as an attempt: with `$tries = 1` it is marked `FAILED`
+("attempted too many times") without running `handle()`, so give jobs that must survive a dead worker at least
+`$tries = 2` ([`LongRunningJob`](tests/Fixtures/Jobs/LongRunningJob.php)):
+
+```php
+class LongRunningJob extends BaseJob
+{
+    public int $tries = 2;
+
+    public int $timeout = 120;
+
+    public function handle(): void
+    {
+        $this->updateProgress(100, 'done');
+    }
+}
+```
+
+Keep the connection's `retry_after` **greater than the longest attempt** — the job's `$timeout` and the worker's or
+Horizon supervisor's `timeout` — or Laravel will hand a job that is still running to a second worker:
+
+```php
+// config/queue.php
+'redis' => [
+    'driver'      => 'redis',
+    // ...
+    'retry_after' => 150, // seconds; longer than any $timeout (120 above)
+],
+
+// config/horizon.php (or the --timeout option of queue:work)
+'supervisor-1' => [
+    // ...
+    'timeout' => 120,
+],
+```
+
+On deploy, let workers finish their current job before the new code starts. With Horizon:
+
+```bash
+php artisan horizon:terminate   # Horizon finishes the jobs in progress, then exits; your process manager restarts it
+```
+
+With plain workers use `php artisan queue:restart`. A job interrupted anyway is redelivered after `retry_after`, as
+described above.
+
+### Retrying failed jobs by hand
+
+`php artisan queue:retry <id|all>` — or the *Retry* button in Horizon — pushes the failed job back onto the queue.
+The job carries the id of its record, so **no new record is created**: the same record stays `FAILED` until a
+worker picks the job up, then moves to `RUNNING`, keeps its checkpoint, and gets a new `finished_at` when it ends.
+
+```bash
+php artisan queue:retry all
+```
+
+If the record no longer exists — for example because [pruning](#pruning-old-records) deleted it — Laravel cannot
+restore the job and throws a `ModelNotFoundException`: on Laravel 13 the worker fails the retried job again; on
+Laravel 12 `queue:retry` itself reports the exception and the job stays in the failed jobs list. Either way
+`handle()` does not run and no record is created.
+Pruned records cannot be recovered, so keep `pruning.days` longer than the window in which you retry failures.
+
+### Scheduling a managed job
+
+Dispatch through `JobRunner` from the scheduler (`routes/console.php`). Every run creates a new job with its own
+record; records from earlier runs are not touched:
+
+```php
+use Illuminate\Support\Facades\Schedule;
+use JSDevArt\LaravelManagedJobs\Support\JobRunner;
+
+Schedule::call(function () use ($owner) {
+    JobRunner::dispatch(CompletingJob::class, new ArrayPayload, $owner);
+})->dailyAt('02:00')->name('nightly-report');
+```
+
+Replace `CompletingJob`, `ArrayPayload` and `$owner` with your job, payload and owner model (or leave the owner
+out for [jobs without an owner](#jobs-without-an-owner)). If the job class is [unique](#unique-jobs), a run that
+finds the previous record still `PENDING` or `RUNNING` gets that record back instead of a new one.
 
 ---
 
@@ -544,6 +782,14 @@ return [
         'without_overlapping' => 5,    // minutes, or false to disable
         'on_one_server'       => true, // requires atomic-lock cache driver (Redis)
         'run_in_background'   => true,
+    ],
+
+    // Deleting old records with model:prune (see Pruning old records)
+    'pruning' => [
+        'enabled'     => false,   // opt in; nothing is deleted while false
+        'days'        => 30,      // final records finished more than N days ago
+        'schedule'    => true,    // package schedules model:prune daily
+        'schedule_at' => '03:00',
     ],
 ];
 ```

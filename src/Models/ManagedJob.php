@@ -4,6 +4,7 @@ namespace JSDevArt\LaravelManagedJobs\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -11,7 +12,14 @@ use JSDevArt\LaravelManagedJobs\Enums\JobStatusEnum;
 
 class ManagedJob extends Model
 {
+    use Prunable;
     use SoftDeletes;
+
+    private const FINAL_STATUSES = [
+        JobStatusEnum::COMPLETED,
+        JobStatusEnum::FAILED,
+        JobStatusEnum::STOPPED,
+    ];
 
     public function getTable(): string
     {
@@ -82,5 +90,24 @@ class ManagedJob extends Model
     public function scopeOwnedBy(Builder $query, Model $owner): Builder
     {
         return $query->whereMorphedTo('owner', $owner);
+    }
+
+    public function prunable(): Builder
+    {
+        if (! config('managed-jobs.pruning.enabled', false)) {
+            return static::query()->whereRaw('0 = 1');
+        }
+
+        return static::query()
+            ->whereIn('status', self::FINAL_STATUSES)
+            ->where('finished_at', '<', now()->subDays((int) config('managed-jobs.pruning.days', 30)));
+    }
+
+    protected function pruning(): void
+    {
+        $this->files()->withTrashed()->get()->each(function (ManagedJobFile $file): void {
+            $file->deleteStoredFile();
+            $file->forceDelete();
+        });
     }
 }

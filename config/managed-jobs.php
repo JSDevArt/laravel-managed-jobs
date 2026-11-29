@@ -132,4 +132,35 @@ return [
         'run_in_background'   => true,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Pruning
+    |--------------------------------------------------------------------------
+    |
+    | enabled     – When true, `model:prune` permanently deletes managed_jobs
+    |               records in a final status (completed, failed, stopped)
+    |               whose finished_at is older than `days`, together with their
+    |               managed_job_files records and the files still on the disk.
+    |               Off by default: nothing is deleted until you opt in.
+    |
+    | days        – Records finished more than this many calendar days ago are
+    |               pruned (in the app timezone).
+    |
+    | schedule    – When true (and pruning is enabled), the ServiceProvider
+    |               registers a daily `model:prune` run for ManagedJob, using
+    |               the without_overlapping / on_one_server / run_in_background
+    |               options of the `schedule` section. Set to false to run
+    |               `model:prune --model="JSDevArt\LaravelManagedJobs\Models\ManagedJob"`
+    |               yourself.
+    |
+    | schedule_at – dailyAt() time string (24-hour format), e.g. '03:00'.
+    |
+    */
+    'pruning' => [
+        'enabled'     => false,
+        'days'        => 30,
+        'schedule'    => true,
+        'schedule_at' => '03:00',
+    ],
+
 ];

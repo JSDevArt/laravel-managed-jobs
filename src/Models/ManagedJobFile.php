@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 
 class ManagedJobFile extends Model
 {
@@ -43,5 +45,21 @@ class ManagedJobFile extends Model
     public function scopeNotExpired(Builder $query): Builder
     {
         return $query->where('expires_at', '>', now());
+    }
+
+    public function deleteStoredFile(): void
+    {
+        $disk = config('managed-jobs.storage.disk');
+        $storage = $disk !== null ? Storage::disk($disk) : Storage::disk();
+
+        if ($storage->exists($this->path)) {
+            $storage->delete($this->path);
+
+            return;
+        }
+
+        if (File::exists($this->path)) {
+            File::delete($this->path);
+        }
     }
 }
