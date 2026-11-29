@@ -2,10 +2,12 @@
 
 namespace JSDevArt\LaravelManagedJobs;
 
+use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider;
 use JSDevArt\LaravelManagedJobs\Console\Commands\ExpireJobFilesCommand;
 use JSDevArt\LaravelManagedJobs\Contracts\JobChannelResolver;
+use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
 use JSDevArt\LaravelManagedJobs\Support\DefaultJobChannelResolver;
 
 class ManagedJobsServiceProvider extends ServiceProvider
@@ -40,6 +42,7 @@ class ManagedJobsServiceProvider extends ServiceProvider
         $this->loadAndPublishMigrations();
         $this->registerCommands();
         $this->scheduleExpiry();
+        $this->schedulePruning();
     }
 
     private function publishConfig(): void
@@ -83,21 +86,46 @@ class ManagedJobsServiceProvider extends ServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
-            $time    = config('managed-jobs.schedule.expire_files_at', '22:00');
-            $event   = $schedule->command('managed-jobs:expire-files')->dailyAt($time);
+            $time = config('managed-jobs.schedule.expire_files_at', '22:00');
 
-            $overlap = config('managed-jobs.schedule.without_overlapping', false);
-            if ($overlap !== false) {
-                $event->withoutOverlapping(is_int($overlap) ? $overlap : 5);
-            }
-
-            if (config('managed-jobs.schedule.on_one_server', false)) {
-                $event->onOneServer();
-            }
-
-            if (config('managed-jobs.schedule.run_in_background', false)) {
-                $event->runInBackground();
-            }
+            $this->applySharedScheduleOptions(
+                $schedule->command('managed-jobs:expire-files')->dailyAt($time),
+            );
         });
+    }
+
+    private function schedulePruning(): void
+    {
+        if (! config('managed-jobs.pruning.enabled', false)) {
+            return;
+        }
+
+        if (! config('managed-jobs.pruning.schedule', true)) {
+            return;
+        }
+
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
+            $time = config('managed-jobs.pruning.schedule_at', '03:00');
+
+            $this->applySharedScheduleOptions(
+                $schedule->command('model:prune', ['--model' => [ManagedJob::class]])->dailyAt($time),
+            );
+        });
+    }
+
+    private function applySharedScheduleOptions(Event $event): void
+    {
+        $overlap = config('managed-jobs.schedule.without_overlapping', false);
+        if ($overlap !== false) {
+            $event->withoutOverlapping(is_int($overlap) ? $overlap : 5);
+        }
+
+        if (config('managed-jobs.schedule.on_one_server', false)) {
+            $event->onOneServer();
+        }
+
+        if (config('managed-jobs.schedule.run_in_background', false)) {
+            $event->runInBackground();
+        }
     }
 }

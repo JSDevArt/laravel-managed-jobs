@@ -3,8 +3,6 @@
 namespace JSDevArt\LaravelManagedJobs\Console\Commands;
 
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Storage;
 use JSDevArt\LaravelManagedJobs\Models\ManagedJobFile;
 
 class ExpireJobFilesCommand extends Command
@@ -23,7 +21,7 @@ class ExpireJobFilesCommand extends Command
 
         foreach ($expired as $file) {
             /** @var ManagedJobFile $file */
-            $this->deletePhysicalFile($file->path);
+            $file->deleteStoredFile();
             $file->delete();
             $count++;
         }
@@ -33,21 +31,5 @@ class ExpireJobFilesCommand extends Command
         }
 
         return self::SUCCESS;
-    }
-
-    private function deletePhysicalFile(string $path): void
-    {
-        $disk = config('managed-jobs.storage.disk');
-        $storage = $disk !== null ? Storage::disk($disk) : Storage::disk();
-
-        if ($storage->exists($path)) {
-            $storage->delete($path);
-
-            return;
-        }
-
-        if (File::exists($path)) {
-            File::delete($path);
-        }
     }
 }
