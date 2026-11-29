@@ -4,11 +4,13 @@ namespace JSDevArt\LaravelManagedJobs;
 
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Queue\Events\JobReleasedAfterException;
 use Illuminate\Support\ServiceProvider;
 use JSDevArt\LaravelManagedJobs\Console\Commands\ExpireJobFilesCommand;
 use JSDevArt\LaravelManagedJobs\Contracts\JobChannelResolver;
 use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
 use JSDevArt\LaravelManagedJobs\Support\DefaultJobChannelResolver;
+use JSDevArt\LaravelManagedJobs\Support\DeliveryTracker;
 
 class ManagedJobsServiceProvider extends ServiceProvider
 {
@@ -20,6 +22,8 @@ class ManagedJobsServiceProvider extends ServiceProvider
         );
 
         $this->registerChannelResolver();
+
+        $this->app->singleton(DeliveryTracker::class);
     }
 
     /**
@@ -41,6 +45,7 @@ class ManagedJobsServiceProvider extends ServiceProvider
         $this->publishConfig();
         $this->loadAndPublishMigrations();
         $this->registerCommands();
+        $this->listenForRequeues();
         $this->scheduleExpiry();
         $this->schedulePruning();
     }
@@ -77,6 +82,14 @@ class ManagedJobsServiceProvider extends ServiceProvider
                 ExpireJobFilesCommand::class,
             ]);
         }
+    }
+
+    private function listenForRequeues(): void
+    {
+        $this->app['events']->listen(
+            JobReleasedAfterException::class,
+            [DeliveryTracker::class, 'handleReleasedAfterException'],
+        );
     }
 
     private function scheduleExpiry(): void

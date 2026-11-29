@@ -31,6 +31,7 @@ class ManagedJob extends Model
     protected $fillable = [
         'type',
         'status',
+        'attempts',
         'payload',
         'state',
         'progress_percentage',
@@ -46,6 +47,7 @@ class ManagedJob extends Model
 
     protected $casts = [
         'status' => JobStatusEnum::class,
+        'attempts' => 'integer',
         'payload' => 'array',
         'state' => 'array',
         'progress_percentage' => 'integer',

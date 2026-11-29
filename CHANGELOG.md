@@ -29,7 +29,83 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ManagedJobFile::deleteStoredFile()` now holds the physical file deletion
   shared by `managed-jobs:expire-files` and pruning.
 
-## [3.0.0] - Unreleased
+## [3.2.0] - 2026-11-29
+
+### Added
+
+- **Job middleware that keeps the lifecycle tracking.** Declare queue middleware
+  (`WithoutOverlapping`, `RateLimited`, ...) in the new `BaseJob::jobMiddleware()`
+  method; the package appends it after its own lifecycle middleware, which wraps
+  it. Middleware added at dispatch time with `through()` also runs with tracking.
+- **Real status between attempts.** While the queue holds a job for another
+  attempt, its record is `PENDING` instead of staying `RUNNING`: after an
+  exception with attempts left, or when a middleware releases it back onto the
+  queue. Picking it up again moves it to `RUNNING`. Retries exhausted still end
+  in `FAILED` with `JobFailed`.
+- `managed_jobs.attempts`: how many times a worker has picked the job up (the
+  value of Laravel's `attempts()`), `0` until the first pickup. Added by a new
+  migration; existing records get `0`.
+- `JobRequeued` event (`job.requeued`), fired each time a job goes back to wait,
+  with the record and a `JobRequeueReason` (`exception` or `middleware`). It
+  broadcasts on the same channels as the other lifecycle events.
+
+### Changed
+
+- A class that overrides `middleware()` without the package's middleware is no
+  longer silently untracked: its first run fails the job for good (`FAILED`, no
+  retries) with a message pointing to `jobMiddleware()`.
+- A job whose record is `STOPPED` when a worker picks it up (for example, stopped
+  while waiting for a retry) no longer runs `handle()`: the record stays
+  `STOPPED` and gets its `finished_at`. A `STOPPED` record never goes back to
+  `PENDING`, and it no longer turns `FAILED` (nor fires `JobFailed`) when
+  Laravel fails the job afterwards, for example because its attempts ran out.
+
+### Upgrading
+
+Run `php artisan migrate` to add the `attempts` column (the migration honours
+`managed-jobs.table_prefix`) before restarting your workers on 3.2. Deploy the
+new version to your workers before (or together with) the code that dispatches
+jobs: jobs dispatched by 3.2 carry a middleware class that older workers do not
+have. For the same reason, drain the jobs dispatched by 3.2 before rolling
+workers back to an earlier version.
+
+## [3.1.0] - 2026-11-29
+
+### Added
+
+- **Ownerless jobs.** The `owner` argument of `JobRunner::dispatch()` is now
+  optional. A job dispatched without an owner is stored with `owner_type` and
+  `owner_id` set to `null` and runs exactly like an owned one (lifecycle,
+  progress, checkpoints, files, events). The default channel resolver returns no
+  channel for it, and `ManagedJob::ownedBy()` never returns it.
+- **`ShouldBeUnique` support.** Dispatching a job that implements
+  `ShouldBeUnique` while a record of the same class and unique id is `PENDING`
+  or `RUNNING` returns that record unchanged instead of creating a new one that
+  would never run. Once the record reaches a final status, the next dispatch
+  creates a new record and queues it; a unique lock left behind by the previous
+  run no longer blocks it. Concurrent dispatches of the same unique job are
+  serialized with a short cache lock, so they all return the same record and
+  queue a single job.
+- `JobRunner::dispatch()` throws `InvalidArgumentException` for an owner model
+  that has not been saved, instead of storing a record with an owner type and no
+  owner id.
+- New migration making `managed_jobs.owner_type` and `owner_id` nullable and
+  adding a nullable `unique_key` column (a hash of the unique id) with an index
+  on (`type`, `unique_key`).
+  Rolling it back fails with an explicit error, and changes nothing, while
+  ownerless records exist.
+
+### Upgrading
+
+Run `php artisan migrate` before (or together with) deploying 3.1.0: dispatching
+a `ShouldBeUnique` job needs the new `unique_key` column. No code changes are
+required; jobs that do not implement `ShouldBeUnique` behave as in 3.0.0.
+
+Unique jobs queued by 3.0.0 have no `unique_key`, so 3.1.0 does not see them as
+pending or running. Let the queue drain those jobs before deploying, or a new
+dispatch of the same job may run alongside one of them.
+
+## [3.0.0] - 2026-11-29
 
 ### Changed (breaking)
 
