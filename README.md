@@ -67,6 +67,29 @@ Relation::enforceMorphMap([
 ]);
 ```
 
+#### Jobs without an owner
+
+Maintenance work that belongs to nobody (a nightly cleanup, a cache rebuild) can
+be dispatched without an owner — just leave `owner` out:
+
+```php
+JobRunner::dispatch(
+    job:     RebuildSearchIndexJob::class,
+    payload: new RebuildSearchIndexPayload(),
+);
+```
+
+The record is stored with `owner_type` and `owner_id` set to `null`, and
+everything else works the same: lifecycle, progress, checkpoints, files and
+events. Two differences:
+
+- An ownerless job is **never broadcast**: the default channel resolver returns
+  no channel for it, even with broadcasting enabled. Local listeners still
+  receive every event. A [custom resolver](#custom-channel-policy) receives
+  ownerless jobs too, so check `$job->owner_id` before building owner channels.
+- `ManagedJob::ownedBy($model)` never returns ownerless jobs. Query them with
+  `ManagedJob::whereNull('owner_id')`.
+
 > **Upgrading from v1?** The old `JobOwner` interface (`getManagedJobOwnerId()` /
 > `getManagedJobTenantId()`) is no longer required — see [UPGRADE.md](UPGRADE.md).
 
@@ -185,6 +208,64 @@ PENDING  →  RUNNING  →  COMPLETED
 When a job completes, the package fires a `JobCompleted` event.
 When a job fails, it fires a `JobFailed` event.
 What happens next is entirely up to your app — listen to those events and react however you need.
+
+---
+
+## Unique jobs
+
+A job class implementing Laravel's `ShouldBeUnique` is dispatched at most once at
+a time per unique id. The unique id is the one Laravel uses: the job's
+`uniqueId()` (or `$uniqueId` property), or just the class name when it defines
+none. Since the job wraps its record, build the id from the payload:
+
+```php
+use Illuminate\Contracts\Queue\ShouldBeUnique;
+
+class RebuildSearchIndexJob extends BaseJob implements ShouldBeUnique
+{
+    public function uniqueId(): string
+    {
+        return $this->jobExecution->payload['index'];
+    }
+
+    public function handle(): void
+    {
+        // ...
+    }
+}
+```
+
+While a record of the same class and unique id is `PENDING` or `RUNNING`,
+`JobRunner::dispatch()` creates nothing and queues nothing: it returns that
+existing record, unchanged — the owner, payload and `triggeredBy` of the
+repeated call are discarded. Once the record reaches a final status
+(`COMPLETED`, `FAILED` or `STOPPED`), the next dispatch creates a new record and
+queues it as usual. Jobs with different unique ids never block each other, and
+jobs that do not implement `ShouldBeUnique` keep creating one record per dispatch.
+
+The record, not Laravel's unique lock, decides. Laravel still takes its lock with
+your `uniqueFor` / `uniqueVia` settings, but:
+
+- a record still `PENDING` or `RUNNING` keeps blocking new dispatches after the
+  lock has expired or been released (for example, when the worker died
+  mid-job);
+- once the record is final, a lock left behind by that run is released so the
+  new record is queued instead of waiting for the lock to expire.
+
+To unblock a record stuck in `RUNNING` (a worker that died), set it to `STOPPED`
+— see the stop endpoint in [HTTP endpoints](#http-endpoints).
+
+Concurrent dispatches of the same unique job (a double click, a retried webhook,
+a scheduler on several servers) are serialized with a short cache lock on the
+same store as Laravel's unique lock, so they all get the same record and only one
+job is queued. That lock is held until the record is committed and the job is
+queued: when you dispatch inside your own database transaction, other dispatches
+of the same job wait until it commits (at most 10 seconds, after which the lock
+expires). As with any `ShouldBeUnique` job, the cache store must support atomic
+locks and be shared by every server.
+
+The `unique_key` column stores a fixed-length hash of the unique id, so unique
+ids of any length are supported.
 
 ---
 
@@ -521,8 +602,9 @@ JobRunner::dispatch(
 | `state` | JSON | Checkpoint for fault-tolerant retries |
 | `progress_percentage` | TINYINT | 0–100 |
 | `progress_message` | VARCHAR | Current step description |
-| `owner_type` | VARCHAR | Owner model class / morph alias |
-| `owner_id` | VARCHAR | Owner key (int or ULID/UUID) |
+| `unique_key` | VARCHAR | Hash of the unique id of a `ShouldBeUnique` job (nullable) |
+| `owner_type` | VARCHAR | Owner model class / morph alias (nullable: ownerless job) |
+| `owner_id` | VARCHAR | Owner key, int or ULID/UUID (nullable: ownerless job) |
 | `triggered_by_type` | VARCHAR | Actor model class / morph alias (nullable) |
 | `triggered_by_id` | VARCHAR | Actor key (nullable) |
 | `started_at` | TIMESTAMP | Worker pick-up time |
