@@ -185,7 +185,7 @@ Methods available inside `handle()`:
 
 Override `jobMiddleware(): array` to add queue middleware (see [Job middleware](#job-middleware)).
 
-`failed(Throwable $e)` is called automatically by Laravel when the job exhausts its retry attempts. It sets `status = FAILED`, stores the error message, and fires `JobFailed`.
+`failed(Throwable $e)` is called automatically by Laravel when the job exhausts its retry attempts. It sets `status = FAILED`, stores the error message, and fires `JobFailed` — unless the job is already `STOPPED`, which stays `STOPPED`.
 
 ---
 
