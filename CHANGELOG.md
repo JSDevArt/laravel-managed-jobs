@@ -5,6 +5,42 @@ All notable changes to `laravel-managed-jobs` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - Unreleased
+
+### Added
+
+- **Job middleware that keeps the lifecycle tracking.** Declare queue middleware
+  (`WithoutOverlapping`, `RateLimited`, ...) in the new `BaseJob::jobMiddleware()`
+  method; the package appends it after its own lifecycle middleware, which wraps
+  it. Middleware added at dispatch time with `through()` also runs with tracking.
+- **Real status between attempts.** While the queue holds a job for another
+  attempt, its record is `PENDING` instead of staying `RUNNING`: after an
+  exception with attempts left, or when a middleware releases it back onto the
+  queue. Picking it up again moves it to `RUNNING`. Retries exhausted still end
+  in `FAILED` with `JobFailed`.
+- `managed_jobs.attempts`: how many times a worker has picked the job up (the
+  value of Laravel's `attempts()`), `0` until the first pickup. Added by a new
+  migration; existing records get `0`.
+- `JobRequeued` event (`job.requeued`), fired each time a job goes back to wait,
+  with the record and a `JobRequeueReason` (`exception` or `middleware`). It
+  broadcasts on the same channels as the other lifecycle events.
+
+### Changed
+
+- A class that overrides `middleware()` without the package's middleware is no
+  longer silently untracked: its first run fails the job for good (`FAILED`, no
+  retries) with a message pointing to `jobMiddleware()`.
+- A job whose record is `STOPPED` when a worker picks it up (for example, stopped
+  while waiting for a retry) no longer runs `handle()`: the record stays
+  `STOPPED` and gets its `finished_at`. A `STOPPED` record never goes back to
+  `PENDING`.
+
+### Upgrading
+
+Run `php artisan migrate` to add the `attempts` column. Deploy the new version
+to your workers before (or together with) the code that dispatches jobs: jobs
+dispatched by 3.2 carry a middleware class that older workers do not have.
+
 ## [3.0.0] - Unreleased
 
 ### Changed (breaking)

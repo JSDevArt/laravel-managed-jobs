@@ -8,12 +8,13 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Arr;
 use Throwable;
 use JSDevArt\LaravelManagedJobs\Enums\JobStatusEnum;
-use JSDevArt\LaravelManagedJobs\Events\JobCompleted;
 use JSDevArt\LaravelManagedJobs\Events\JobFailed;
 use JSDevArt\LaravelManagedJobs\Events\JobProgressUpdated;
-use JSDevArt\LaravelManagedJobs\Events\JobStarted;
+use JSDevArt\LaravelManagedJobs\Jobs\Middleware\EnsureLifecycleIsTracked;
+use JSDevArt\LaravelManagedJobs\Jobs\Middleware\TrackJobLifecycle;
 use JSDevArt\LaravelManagedJobs\Models\ManagedJob;
 use JSDevArt\LaravelManagedJobs\Models\ManagedJobFile;
 
@@ -34,54 +35,45 @@ abstract class BaseJob implements ShouldQueue
         if ($queue !== null) {
             $this->onQueue($queue);
         }
+
+        $this->through([]);
     }
 
     abstract public function handle(): void;
 
     /**
-     * Automatic lifecycle middleware.
+     * Lifecycle middleware followed by the job's own middleware.
      *
-     * On worker pickup  → status = RUNNING, started_at = now()
-     * On handle() exit  → status = COMPLETED, finished_at = now(), fires JobCompleted
-     * If already STOPPED → finished_at = now() (job exited early via isStopped())
+     * Do not override this method: declare your middleware in jobMiddleware().
+     * The lifecycle tracking wraps them, so it also sees when one of them
+     * releases the job back onto the queue.
      *
      * @return array<int, object>
      */
     public function middleware(): array
     {
-        return [
-            new class($this->jobExecution)
-            {
-                public function __construct(protected ManagedJob $jobExecution) {}
+        return [app(TrackJobLifecycle::class), ...$this->jobMiddleware()];
+    }
 
-                public function handle($job, $next)
-                {
-                    $job->jobExecution->update([
-                        'status'     => JobStatusEnum::RUNNING,
-                        'started_at' => now(),
-                    ]);
+    /**
+     * Queue middleware for this job (WithoutOverlapping, RateLimited, ...).
+     *
+     * @return array<int, object>
+     */
+    public function jobMiddleware(): array
+    {
+        return [];
+    }
 
-                    event(new JobStarted($job->jobExecution));
+    /**
+     * Middleware added at dispatch time. Keeps the guard that detects a
+     * middleware() override which dropped the lifecycle tracking.
+     */
+    public function through($middleware)
+    {
+        $this->middleware = [new EnsureLifecycleIsTracked, ...Arr::wrap($middleware)];
 
-                    $result = $next($job);
-
-                    $job->jobExecution->refresh();
-
-                    if ($job->jobExecution->status === JobStatusEnum::RUNNING) {
-                        $job->jobExecution->update([
-                            'status'      => JobStatusEnum::COMPLETED,
-                            'finished_at' => now(),
-                        ]);
-
-                        event(new JobCompleted($job->jobExecution));
-                    } elseif ($job->jobExecution->status === JobStatusEnum::STOPPED) {
-                        $job->jobExecution->update(['finished_at' => now()]);
-                    }
-
-                    return $result;
-                }
-            },
-        ];
+        return $this;
     }
 
     /**
