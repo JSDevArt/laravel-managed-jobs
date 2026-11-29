@@ -3,9 +3,13 @@
 ## v2 → v3
 
 v3 renames the package namespace from `YourVendor\ManagedJobs` to
-`JSDevArt\LaravelManagedJobs`. Nothing else changes: statuses, events, columns,
-commands and configuration keys are the same as in v2, and there is no database
-migration.
+`JSDevArt\LaravelManagedJobs`. The package behaviour does not change: statuses,
+events, columns, commands and configuration keys are the same as in v2, and
+there is no database migration.
+
+v3 also drops Laravel 11, which no longer receives security fixes: it requires
+Laravel 12 or 13. If your app stays on Laravel 11, keep using v2.x
+(`jsdevart/laravel-managed-jobs:^2.0`) until you upgrade Laravel.
 
 ### 1. Drain the queue before deploying
 
